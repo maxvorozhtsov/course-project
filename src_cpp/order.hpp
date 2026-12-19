@@ -4,6 +4,7 @@
 #include "courier.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -30,14 +31,14 @@ namespace courier
         std::string m_deliveryAddress{ DEFAULT_ADDRESS };
         Status m_status{ Status::eAccepted };
         Cargo m_cargo{};
-        Courier* m_courier{ nullptr };
+        std::weak_ptr<Courier> m_courier{};
 
     public:
         Order();
         Order(IdType id, std::string_view address, std::string_view cargoDesc, double weight, double value, bool fragile);
         ~Order();
 
-        bool AssignCourier(Courier* courier);
+        bool AssignCourier(const std::shared_ptr<Courier>& courier);
         bool StartDelivery();
         bool CompleteDelivery(bool recipientConfirmed);
         bool TryRaiseCargoValue(double newValue);
