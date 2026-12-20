@@ -13,7 +13,7 @@ namespace courier
     }
 
     ExpressOrder::ExpressOrder()
-        : BaseOrder()
+        : BaseOrder(std::make_unique<ExpressCostPolicy>())
         , m_priority{ MIN_PRIORITY }
     {
         std::cout << "[Конструктор ExpressOrder] Создан экспресс-заказ №" << GetOrderId()
@@ -27,8 +27,16 @@ namespace courier
         double declaredValue,
         bool fragile,
         std::shared_ptr<DeliveryZone> zone,
-        int priority)
-        : BaseOrder(deliveryAddress, recipientName, cargoDesc, weight, declaredValue, fragile, std::move(zone))
+        int priority,
+        std::unique_ptr<ICostPolicy> costPolicy)
+        : BaseOrder(deliveryAddress,
+            recipientName,
+            cargoDesc,
+            weight,
+            declaredValue,
+            fragile,
+            std::move(zone),
+            std::move(costPolicy))
         , m_priority{ NormalizePriority(priority) }
     {
         std::cout << "[Конструктор ExpressOrder] Создан экспресс-заказ №" << GetOrderId()
@@ -80,7 +88,7 @@ namespace courier
         return *this;
     }
 
-    ExpressOrder::~ExpressOrder()
+    ExpressOrder::~ExpressOrder() noexcept
     {
         if (GetOrderId() == 0)
         {
@@ -90,11 +98,6 @@ namespace courier
         {
             std::cout << "[Деструктор ExpressOrder] Удалён экспресс-заказ №" << GetOrderId() << "\n";
         }
-    }
-
-    double ExpressOrder::CalculateDeliveryCost() const
-    {
-        return BaseDeliveryCost() * 1.5 + 500.0 * m_priority;
     }
 
     int ExpressOrder::GetDeliveryDays() const
@@ -112,8 +115,35 @@ namespace courier
         std::ostringstream out;
         out << Header() << ", " << CargoSummary()
             << ", приоритет: " << m_priority << ", срок: " << GetDeliveryDays()
-            << " дн., стоимость: " << CalculateDeliveryCost() << " руб. (экспресс-тариф)";
+            << " дн., стоимость: " << CalculateDeliveryCost() << " руб., тариф: "
+            << GetCostPolicyName();
         return out.str();
+    }
+
+    int ExpressOrder::GetPriorityLevel() const
+    {
+        return m_priority;
+    }
+
+    std::string ExpressOrder::GetBindingInfo() const
+    {
+        return "ExpressOrder::GetBindingInfo() — метод наследника (скрывает невиртуальный метод базы)";
+    }
+
+    std::string ExpressOrder::GetTrackingCode() const
+    {
+        return "EXP-" + std::to_string(GetOrderId());
+    }
+
+    std::string ExpressOrder::GetTrackingStatus() const
+    {
+        return "Экспресс-заказ №" + std::to_string(GetOrderId()) + ", статус: "
+            + std::string(GetStatusStr()) + ", приоритет: " + std::to_string(m_priority);
+    }
+
+    bool ExpressOrder::IsTrackable() const
+    {
+        return true;
     }
 
     std::unique_ptr<BaseOrder> ExpressOrder::Clone() const

@@ -2,19 +2,19 @@
 Группа ПИ-52, студент - Ворожцов Максим. Тема: Система автоматизации работы курьерской службы.
 
 ## Лабораторная работа № 3: Умные указатели (C++)
-
-Обычные указатели в `src_cpp/` заменены умными указателями: объекты создаются через `std::make_unique` и `std::make_shared`, массив — `std::array<std::unique_ptr<...>>`, наблюдатель — `std::weak_ptr`.
+Обычные указатели в `src_cpp/` заменены умными указателями (`unique_ptr`, `shared_ptr`, `weak_ptr`).
 
 ## Лабораторная работа № 4: Наследование (C++)
+Иерархия заказов: абстрактный `BaseOrder`, наследники `StandardOrder`, `ExpressOrder`, тарифная зона `DeliveryZone`, трекер `OrderTracker`.
 
-Иерархия заказов в каталоге `src_cpp/`:
-
-- `BaseOrder` (`base_order.hpp`, `base_order.cpp`) — абстрактный базовый класс: поля, чисто виртуальные `CalculateDeliveryCost()`, `GetDeliveryDays()`, `GetOrderType()`, `Clone()`, виртуальный деструктор, `protected`-методы `Header()`, `CargoSummary()`, `CloneZone()`, `ReplaceZone()`, `BaseDeliveryCost()`; статические счётчики номеров заказов.
-- `StandardOrder` (`standard_order.hpp`, `standard_order.cpp`) — стандартный заказ; `Describe()` вызывает `BaseOrder::Describe()`, копирование поверхностное (`std::shared_ptr<DeliveryZone>`), `Clone()` создаёт глубокую копию.
-- `ExpressOrder` (`express_order.hpp`, `express_order.cpp`) — `final`-класс экспресс-заказа; `Describe()` полностью заменяет базовую версию, глубокое копирование в конструкторе копирования и `operator=`, `Clone()` возвращает `std::unique_ptr<BaseOrder>`.
-- `DeliveryZone` (`delivery_zone.hpp`, `delivery_zone.cpp`) — тарифная зона (вложенный объект для демонстрации поверхностной и глубокой копии).
-- `OrderTracker` (`order_tracker.hpp`, `order_tracker.cpp`) — приёмник заказов (передача `*this` другому объекту).
-- `Cargo`, `Courier` — композиция и агрегация из предыдущих работ.
+## Лабораторная работа № 5: Полиморфизм (C++)
+- `ITrackable` (`trackable.hpp`) — интерфейс отслеживаемых заказов (только чисто виртуальные методы и виртуальный деструктор); реализован в `StandardOrder` и `ExpressOrder`, не реализован в `PickupOrder` (самовывоз).
+- Множественное наследование: `StandardOrder`, `ExpressOrder` наследуют `BaseOrder` и `ITrackable`.
+- Раннее/позднее связывание: невиртуальный `BaseOrder::GetBindingInfo()` и переопределённый виртуальный `Describe()`.
+- Проверка типа: `dynamic_cast<ITrackable*>` в `main.cpp`.
+- Конфигурирование поведения: интерфейс `ICostPolicy` (`cost_policy.hpp`) и реализации `StandardCostPolicy`, `ExpressCostPolicy`, `DiscountCostPolicy`; `BaseOrder` хранит `std::unique_ptr<ICostPolicy>`, статическая настройка через конструктор и динамическая через `SetCostPolicy()`.
+- Исключения: иерархия `DeliveryException` (`exceptions.hpp`), `CourierOverloadException`, `OrderRuleException`, `CargoRuleException`, `ConfirmationRequiredException`, `InvalidCargoException`, `InvalidCourierException`; проверки правил в `Cargo`, `Courier`, `BaseOrder` создают исключения, `main.cpp` перехватывает их по `const&` от частного типа к общему.
+- `PickupOrder` — третий наследник `BaseOrder` (самовывоз), не реализующий `ITrackable`.
 
 ### Сборка и запуск
 ```bash

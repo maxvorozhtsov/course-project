@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cargo.hpp"
+#include "cost_policy.hpp"
 #include "courier.hpp"
 #include "delivery_zone.hpp"
 
@@ -27,21 +28,24 @@ namespace courier
             eDelivered
         };
 
-        virtual ~BaseOrder();
+        virtual ~BaseOrder() noexcept;
 
-        bool AssignCourier(const std::shared_ptr<Courier>& courier);
-        bool StartDelivery();
-        bool CompleteDelivery(bool recipientConfirmed);
-        bool TryRaiseCargoValue(double newValue);
-        bool RenameZone(std::string_view newName);
+        void AssignCourier(const std::shared_ptr<Courier>& courier);
+        void StartDelivery();
+        void CompleteDelivery(bool recipientConfirmed);
+        void RaiseCargoValue(double newValue);
+        void RenameZone(std::string_view newName);
         void RegisterWith(OrderTracker& tracker) const;
         void PrintOrderDetails() const;
+        void SetCostPolicy(std::unique_ptr<ICostPolicy> policy);
 
-        [[nodiscard]] virtual double CalculateDeliveryCost() const = 0;
+        [[nodiscard]] std::string GetBindingInfo() const;
+        [[nodiscard]] double CalculateDeliveryCost() const;
         [[nodiscard]] virtual int GetDeliveryDays() const = 0;
         [[nodiscard]] virtual std::string GetOrderType() const = 0;
         [[nodiscard]] virtual std::string Describe() const;
         [[nodiscard]] virtual std::unique_ptr<BaseOrder> Clone() const = 0;
+        [[nodiscard]] std::string GetCostPolicyName() const;
 
         [[nodiscard]] IdType GetOrderId() const
         {
@@ -76,27 +80,28 @@ namespace courier
         }
 
     protected:
-        BaseOrder();
+        explicit BaseOrder(std::unique_ptr<ICostPolicy> costPolicy = nullptr);
         BaseOrder(std::string_view deliveryAddress,
             std::string_view recipientName,
             std::string_view cargoDesc,
             double weight,
             double declaredValue,
             bool fragile,
-            std::shared_ptr<DeliveryZone> zone);
+            std::shared_ptr<DeliveryZone> zone,
+            std::unique_ptr<ICostPolicy> costPolicy = nullptr);
         BaseOrder(const BaseOrder& other);
         BaseOrder(BaseOrder&& other) noexcept;
-        BaseOrder& operator=(const BaseOrder& other) = default;
-        BaseOrder& operator=(BaseOrder&& other) noexcept = default;
+        BaseOrder& operator=(const BaseOrder& other);
+        BaseOrder& operator=(BaseOrder&& other) noexcept;
 
         [[nodiscard]] std::string Header() const;
         [[nodiscard]] std::string CargoSummary() const;
         [[nodiscard]] std::shared_ptr<DeliveryZone> CloneZone() const;
         void ReplaceZone(std::shared_ptr<DeliveryZone> zone);
         [[nodiscard]] double BaseDeliveryCost() const;
-        [[nodiscard]] const Cargo& GetCargoRef() const
+        [[nodiscard]] virtual int GetPriorityLevel() const
         {
-            return m_cargo;
+            return 0;
         }
 
     private:
@@ -113,6 +118,7 @@ namespace courier
         Cargo m_cargo{};
         std::shared_ptr<DeliveryZone> m_zone{};
         std::weak_ptr<Courier> m_courier{};
+        std::unique_ptr<ICostPolicy> m_costPolicy{};
 
         static IdType NextOrderId()
         {

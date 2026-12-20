@@ -20,8 +20,16 @@ namespace courier
         double declaredValue,
         bool fragile,
         std::shared_ptr<DeliveryZone> zone,
-        bool isContactless)
-        : BaseOrder(deliveryAddress, recipientName, cargoDesc, weight, declaredValue, fragile, std::move(zone))
+        bool isContactless,
+        std::unique_ptr<ICostPolicy> costPolicy)
+        : BaseOrder(deliveryAddress,
+            recipientName,
+            cargoDesc,
+            weight,
+            declaredValue,
+            fragile,
+            std::move(zone),
+            std::move(costPolicy))
         , m_isContactless{ isContactless }
     {
         std::cout << "[Конструктор StandardOrder] Создан стандартный заказ №" << GetOrderId()
@@ -72,7 +80,7 @@ namespace courier
         return *this;
     }
 
-    StandardOrder::~StandardOrder()
+    StandardOrder::~StandardOrder() noexcept
     {
         if (GetOrderId() == 0)
         {
@@ -82,20 +90,6 @@ namespace courier
         {
             std::cout << "[Деструктор StandardOrder] Удалён стандартный заказ №" << GetOrderId() << "\n";
         }
-    }
-
-    double StandardOrder::CalculateDeliveryCost() const
-    {
-        double cost = BaseDeliveryCost();
-        if (GetCargoRef().GetIsFragile())
-        {
-            cost += 300.0;
-        }
-        if (m_isContactless)
-        {
-            cost += 150.0;
-        }
-        return cost;
     }
 
     int StandardOrder::GetDeliveryDays() const
@@ -113,12 +107,33 @@ namespace courier
         return BaseOrder::Describe() + ", бесконтактная доставка: " + (m_isContactless ? "да" : "нет");
     }
 
+    std::string StandardOrder::GetBindingInfo() const
+    {
+        return "StandardOrder::GetBindingInfo() — метод наследника (скрывает невиртуальный метод базы)";
+    }
+
+    std::string StandardOrder::GetTrackingCode() const
+    {
+        return "STD-" + std::to_string(GetOrderId());
+    }
+
+    std::string StandardOrder::GetTrackingStatus() const
+    {
+        return "Стандартный заказ №" + std::to_string(GetOrderId()) + ", статус: "
+            + std::string(GetStatusStr()) + ", зона: " + std::string(GetZoneName());
+    }
+
+    bool StandardOrder::IsTrackable() const
+    {
+        return true;
+    }
+
     std::unique_ptr<BaseOrder> StandardOrder::Clone() const
     {
         auto copy = std::make_unique<StandardOrder>(*this);
         copy->ReplaceZone(CloneZone());
-        std::cout << "[StandardOrder] Clone(): создана глубокая копия заказа №" << copy->GetOrderId()
-            << " (собственная зона: " << copy->GetZoneName() << ")\n";
+        std::cout << "[StandardOrder] Clone(): создана глубокая копия заказа №"
+            << copy->GetOrderId() << " (собственная зона: " << copy->GetZoneName() << ")\n";
         return copy;
     }
 

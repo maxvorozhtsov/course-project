@@ -1,6 +1,8 @@
 #include "base_order.hpp"
 
+#include "exceptions.hpp"
 #include "order_tracker.hpp"
+#include "standard_cost_policy.hpp"
 
 #include <iostream>
 #include <sstream>
@@ -8,13 +10,15 @@
 namespace courier
 {
 
-    BaseOrder::BaseOrder()
+    BaseOrder::BaseOrder(std::unique_ptr<ICostPolicy> costPolicy)
         : m_orderId{ NextOrderId() }
         , m_zone{ std::make_shared<DeliveryZone>() }
+        , m_costPolicy{ costPolicy ? std::move(costPolicy) : std::make_unique<StandardCostPolicy>() }
     {
         ++s_createdCount;
         std::cout << "[Конструктор BaseOrder] Создана базовая часть заказа №" << m_orderId
-            << " (по умолчанию, зона: " << m_zone->GetName() << ")\n";
+            << " (по умолчанию, зона: " << m_zone->GetName()
+            << ", тариф: " << m_costPolicy->GetName() << ")\n";
     }
 
     BaseOrder::BaseOrder(std::string_view deliveryAddress,
@@ -23,16 +27,19 @@ namespace courier
         double weight,
         double declaredValue,
         bool fragile,
-        std::shared_ptr<DeliveryZone> zone)
+        std::shared_ptr<DeliveryZone> zone,
+        std::unique_ptr<ICostPolicy> costPolicy)
         : m_orderId{ NextOrderId() }
         , m_deliveryAddress{ deliveryAddress }
         , m_recipientName{ recipientName }
         , m_cargo{ cargoDesc, weight, declaredValue, fragile }
         , m_zone{ zone ? std::move(zone) : std::make_shared<DeliveryZone>() }
+        , m_costPolicy{ costPolicy ? std::move(costPolicy) : std::make_unique<StandardCostPolicy>() }
     {
         ++s_createdCount;
         std::cout << "[Конструктор BaseOrder] Создана базовая часть заказа №" << m_orderId
-            << " (получатель: " << m_recipientName << ", зона: " << m_zone->GetName() << ")\n";
+            << " (получатель: " << m_recipientName << ", зона: " << m_zone->GetName()
+            << ", тариф: " << m_costPolicy->GetName() << ")\n";
     }
 
     BaseOrder::BaseOrder(const BaseOrder& other)
@@ -43,6 +50,7 @@ namespace courier
         , m_cargo{ other.m_cargo }
         , m_zone{ other.m_zone }
         , m_courier{ other.m_courier }
+        , m_costPolicy{ other.m_costPolicy ? other.m_costPolicy->Clone() : std::make_unique<StandardCostPolicy>() }
     {
         std::cout << "[Конструктор копирования BaseOrder] Скопирована базовая часть заказа №" << m_orderId << "\n";
     }
@@ -55,12 +63,46 @@ namespace courier
         , m_cargo{ std::move(other.m_cargo) }
         , m_zone{ std::move(other.m_zone) }
         , m_courier{ std::move(other.m_courier) }
+        , m_costPolicy{ std::move(other.m_costPolicy) }
     {
         other.m_orderId = 0;
         std::cout << "[Конструктор перемещения BaseOrder] Перемещена базовая часть заказа №" << m_orderId << "\n";
     }
 
-    BaseOrder::~BaseOrder()
+    BaseOrder& BaseOrder::operator=(const BaseOrder& other)
+    {
+        if (this != &other)
+        {
+            m_orderId = other.m_orderId;
+            m_deliveryAddress = other.m_deliveryAddress;
+            m_recipientName = other.m_recipientName;
+            m_status = other.m_status;
+            m_cargo = other.m_cargo;
+            m_zone = other.m_zone;
+            m_courier = other.m_courier;
+            m_costPolicy = other.m_costPolicy ? other.m_costPolicy->Clone() : std::make_unique<StandardCostPolicy>();
+        }
+        return *this;
+    }
+
+    BaseOrder& BaseOrder::operator=(BaseOrder&& other) noexcept
+    {
+        if (this != &other)
+        {
+            m_orderId = other.m_orderId;
+            m_deliveryAddress = std::move(other.m_deliveryAddress);
+            m_recipientName = std::move(other.m_recipientName);
+            m_status = other.m_status;
+            m_cargo = std::move(other.m_cargo);
+            m_zone = std::move(other.m_zone);
+            m_courier = std::move(other.m_courier);
+            m_costPolicy = std::move(other.m_costPolicy);
+            other.m_orderId = 0;
+        }
+        return *this;
+    }
+
+    BaseOrder::~BaseOrder() noexcept
     {
         if (m_orderId == 0)
         {
@@ -70,6 +112,41 @@ namespace courier
         {
             std::cout << "[Деструктор BaseOrder] Уничтожена базовая часть заказа №" << m_orderId << "\n";
         }
+    }
+
+    std::string BaseOrder::GetBindingInfo() const
+    {
+        return "BaseOrder::GetBindingInfo() — невиртуальный метод базового класса (раннее связывание)";
+    }
+
+    std::string BaseOrder::GetCostPolicyName() const
+    {
+        if (!m_costPolicy)
+        {
+            return "нет";
+        }
+        return std::string{ m_costPolicy->GetName() };
+    }
+
+    void BaseOrder::SetCostPolicy(std::unique_ptr<ICostPolicy> policy)
+    {
+        if (!policy)
+        {
+            throw OrderRuleException{ "Нельзя установить пустую политику стоимости." };
+        }
+        m_costPolicy = std::move(policy);
+    }
+
+    double BaseOrder::CalculateDeliveryCost() const
+    {
+        if (!m_costPolicy)
+        {
+            return 0.0;
+        }
+        return m_costPolicy->CalculateCost(BaseDeliveryCost(),
+            m_cargo.GetWeight(),
+            m_cargo.GetIsFragile(),
+            GetPriorityLevel());
     }
 
     std::string BaseOrder::Header() const
@@ -120,102 +197,90 @@ namespace courier
     {
         std::ostringstream out;
         out << Header() << ", " << CargoSummary()
-            << ", срок: " << GetDeliveryDays() << " дн., стоимость: " << CalculateDeliveryCost() << " руб.";
+            << ", срок: " << GetDeliveryDays() << " дн., стоимость: " << CalculateDeliveryCost()
+            << " руб., тариф: " << GetCostPolicyName();
         return out.str();
     }
 
-    bool BaseOrder::AssignCourier(const std::shared_ptr<Courier>& courier)
+    void BaseOrder::AssignCourier(const std::shared_ptr<Courier>& courier)
     {
         if (!courier)
         {
-            std::cout << "[Отказ Order] Передан пустой указатель на курьера.\n";
-            return false;
+            throw OrderRuleException{ "Передан пустой указатель на курьера." };
         }
 
         if (m_status != Status::eAccepted)
         {
-            std::cout << "[Отказ Order] Заказ №" << m_orderId << " нельзя назначить, его текущий статус: "
-                << GetStatusStr() << "\n";
-            return false;
+            throw OrderRuleException{ "Заказ №" + std::to_string(m_orderId)
+                + " нельзя назначить, его текущий статус: " + std::string(GetStatusStr()) };
         }
 
-        if (!courier->TryAddLoad(m_cargo.GetWeight()))
-        {
-            std::cout << "[Order] Назначение заказа №" << m_orderId << " курьеру " << courier->GetName()
-                << " отклонено.\n";
-            return false;
-        }
-
+        courier->AddLoad(m_cargo.GetWeight());
         m_courier = courier;
         m_status = Status::eAssigned;
-        std::cout << "[Order] Заказ №" << m_orderId << " успешно назначен курьеру " << courier->GetName() << ".\n";
-        return true;
+        std::cout << "[Order] Заказ №" << m_orderId << " успешно назначен курьеру "
+            << courier->GetName() << ".\n";
     }
 
-    bool BaseOrder::StartDelivery()
+    void BaseOrder::StartDelivery()
     {
         if (m_status != Status::eAssigned)
         {
-            std::cout << "[Отказ Order] Нельзя начать доставку заказа №" << m_orderId << ": не назначен курьер.\n";
-            return false;
+            throw OrderRuleException{ "Нельзя начать доставку заказа №" + std::to_string(m_orderId)
+                + ": не назначен курьер." };
         }
 
         const auto courier = m_courier.lock();
         if (!courier)
         {
-            std::cout << "[Отказ Order] Нельзя начать доставку заказа №" << m_orderId
-                << ": курьер больше не существует.\n";
-            return false;
+            throw OrderRuleException{ "Нельзя начать доставку заказа №" + std::to_string(m_orderId)
+                + ": курьер больше не существует." };
         }
 
         m_status = Status::eInTransit;
         m_cargo.MarkAsInTransit();
         std::cout << "[Order] Заказ №" << m_orderId << " передан курьеру и теперь В ПУТИ.\n";
-        return true;
     }
 
-    bool BaseOrder::CompleteDelivery(bool recipientConfirmed)
+    void BaseOrder::CompleteDelivery(bool recipientConfirmed)
     {
         if (m_status != Status::eInTransit)
         {
-            std::cout << "[Отказ Order] Нельзя завершить заказ №" << m_orderId << ", так как он не в пути.\n";
-            return false;
+            throw OrderRuleException{ "Нельзя завершить заказ №" + std::to_string(m_orderId)
+                + ", так как он не в пути." };
         }
 
         if (!recipientConfirmed)
         {
-            std::cout << "[Отказ Order] Нельзя закрыть заказ №" << m_orderId
-                << " без подтверждения получения от адресата!\n";
-            return false;
+            throw ConfirmationRequiredException{ "Нельзя закрыть заказ №" + std::to_string(m_orderId)
+                + " без подтверждения получения от адресата!" };
         }
 
+        const auto courier = m_courier.lock();
+        if (!courier)
+        {
+            throw OrderRuleException{ "Курьер заказа №" + std::to_string(m_orderId) + " недоступен." };
+        }
+
+        courier->RemoveLoad(m_cargo.GetWeight());
         m_status = Status::eDelivered;
-        if (const auto courier = m_courier.lock())
-        {
-            courier->RemoveLoad(m_cargo.GetWeight());
-        }
-        else
-        {
-            std::cout << "[Order] Курьер уже уничтожен: загрузка не снята.\n";
-        }
-
-        std::cout << "[Order] Заказ №" << m_orderId << " успешно ДОСТАВЛЕН по адресу: " << m_deliveryAddress << "\n";
-        return true;
+        std::cout << "[Order] Заказ №" << m_orderId << " успешно ДОСТАВЛЕН по адресу: "
+            << m_deliveryAddress << "\n";
     }
 
-    bool BaseOrder::TryRaiseCargoValue(double newValue)
+    void BaseOrder::RaiseCargoValue(double newValue)
     {
-        return m_cargo.UpdateDeclaredValue(newValue);
+        m_cargo.UpdateDeclaredValue(newValue);
     }
 
-    bool BaseOrder::RenameZone(std::string_view newName)
+    void BaseOrder::RenameZone(std::string_view newName)
     {
         if (!m_zone || newName.empty())
         {
-            return false;
+            throw OrderRuleException{ "Нельзя переименовать зону заказа №" + std::to_string(m_orderId)
+                + ": пустое имя зоны." };
         }
         m_zone->Rename(newName);
-        return true;
     }
 
     void BaseOrder::RegisterWith(OrderTracker& tracker) const

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "base_order.hpp"
+#include "express_cost_policy.hpp"
+#include "trackable.hpp"
 
 #include <memory>
 #include <string>
@@ -9,7 +11,7 @@
 namespace courier
 {
 
-    class ExpressOrder final : public BaseOrder
+    class ExpressOrder final : public BaseOrder, public ITrackable
     {
     public:
         ExpressOrder();
@@ -20,23 +22,32 @@ namespace courier
             double declaredValue,
             bool fragile,
             std::shared_ptr<DeliveryZone> zone,
-            int priority = 1);
+            int priority = 1,
+            std::unique_ptr<ICostPolicy> costPolicy = std::make_unique<ExpressCostPolicy>());
         ExpressOrder(const ExpressOrder& other);
         ExpressOrder(ExpressOrder&& other) noexcept;
         ExpressOrder& operator=(const ExpressOrder& other);
         ExpressOrder& operator=(ExpressOrder&& other) noexcept;
-        ~ExpressOrder() override;
+        ~ExpressOrder() noexcept override;
 
-        [[nodiscard]] double CalculateDeliveryCost() const override;
         [[nodiscard]] int GetDeliveryDays() const override;
         [[nodiscard]] std::string GetOrderType() const override;
         [[nodiscard]] std::string Describe() const override;
         [[nodiscard]] std::unique_ptr<BaseOrder> Clone() const override;
 
+        [[nodiscard]] std::string GetBindingInfo() const;
+
+        [[nodiscard]] std::string GetTrackingCode() const override;
+        [[nodiscard]] std::string GetTrackingStatus() const override;
+        [[nodiscard]] bool IsTrackable() const override;
+
         [[nodiscard]] int GetPriority() const
         {
             return m_priority;
         }
+
+    protected:
+        [[nodiscard]] int GetPriorityLevel() const override;
 
     private:
         static constexpr int MIN_PRIORITY = 1;

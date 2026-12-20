@@ -30,12 +30,16 @@ namespace courier
     public:
         Courier();
         Courier(std::string_view name, VehicleType vehicleType, double maxCapacity);
-        ~Courier();
+        Courier(const Courier&) = default;
+        Courier& operator=(const Courier&) = default;
+        Courier(Courier&&) noexcept = default;
+        Courier& operator=(Courier&&) noexcept = default;
+        ~Courier() noexcept;
 
-        bool OpenShift();
+        void OpenShift();
         void CloseShift();
-        bool TryAddLoad(double weight);
-        void RemoveLoad(double weight);
+        void AddLoad(double weight);
+        void RemoveLoad(double weight) noexcept;
         void PrintStatus() const;
 
         [[nodiscard]] std::string_view GetName() const
