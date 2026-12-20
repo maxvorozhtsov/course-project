@@ -3,14 +3,18 @@
 
 ## Лабораторная работа № 3: Язык с управляемой памятью (C#)
 
-Часть 1 выполнена на C# в каталоге `src_csharp/`:
+Часть 1 выполнена на C# в каталоге `src_csharp/`: классы `Cargo`, `Courier`, `Order`, `DeliveryLog` (`IDisposable` + `using`), `Money` (`struct`), демонстрация в `Program.cs`.
 
-- `Cargo.cs` — груз (часть заказа, композиция);
-- `Courier.cs` — курьер (независимый исполнитель, агрегация);
-- `Order.cs` — заказ, создающий груз внутри своего конструктора и получающий курьера снаружи;
-- `DeliveryLog.cs` — журнал доставки, реализующий `IDisposable` для освобождения ресурса через `using`;
-- `Money.cs` — структура для демонстрации копирования значения;
-- `Program.cs` — демонстрационный сценарий: композиция, агрегация, проверки правил, ссылки и копии, `using`, сборщик мусора.
+## Лабораторная работа № 4: Наследование (C#)
+
+Иерархия классов в каталоге `src_csharp/`:
+
+- `BaseOrder.cs` — абстрактный базовый класс: `abstract`-свойства и методы `OrderType`, `DeliveryDays`, `CalculateDeliveryCost()`, `Clone()`, виртуальный `Describe()`, `protected`-свойство `Zone` и `protected`-методы `Header()`, `CargoSummary()`, `CloneZone()`, статические счётчики и статический метод `NextOrderNumber()`, переопределённые `Equals()` и `GetHashCode()`.
+- `StandardOrder.cs` — стандартный заказ: `override` с вызовом `base.Describe()`, поверхностная копия через `MemberwiseClone()` (`ShallowCopy()`), глубокая копия в `Clone()`.
+- `ExpressOrder.cs` — `sealed`-класс экспресс-заказа: `override` без вызова `base.Describe()`, глубокий конструктор копирования и `Clone()`, `using static System.Math`.
+- `DeliveryZone.cs` — тарифная зона (вложенный объект для копирования).
+- `OrderTracker.cs` — приёмник заказов (передача `this`).
+- `Program.cs` — демонстрация: полиморфный список `OrderList` (псевдоним `List<BaseOrder>`), `using static System.Console`/`Math`, копии, клонирование, `Equals`/`GetHashCode`.
 
 ### Сборка и запуск
 ```bash
