@@ -1,6 +1,8 @@
+using static System.Math;
+
 namespace CourierService;
 
-public abstract class BaseOrder
+public abstract class BaseOrder : IComparable<BaseOrder>
 {
     public enum OrderStatus
     {
@@ -22,9 +24,11 @@ public abstract class BaseOrder
     private readonly Cargo _cargo;
     private OrderStatus _status;
     private Courier? _courier;
+    private ICostPolicy _costPolicy;
 
-    protected BaseOrder()
-        : this(DefaultAddress, DefaultRecipient, "Стандартная посылка", 1.0, 100.0, false, new DeliveryZone())
+    protected BaseOrder(ICostPolicy? defaultPolicy = null)
+        : this(DefaultAddress, DefaultRecipient, "Стандартная посылка", 1.0, 100.0, false,
+            new DeliveryZone(), defaultPolicy ?? new StandardCostPolicy())
     {
     }
 
@@ -35,15 +39,17 @@ public abstract class BaseOrder
         double weight,
         double declaredValue,
         bool fragile,
-        DeliveryZone zone)
+        DeliveryZone zone,
+        ICostPolicy? costPolicy = null)
     {
         _orderId = NextOrderNumber();
         ++_createdCount;
         _deliveryAddress = deliveryAddress;
         _recipientName = recipientName;
         _cargo = new Cargo(cargoDesc, weight, declaredValue, fragile);
+        _costPolicy = costPolicy ?? new StandardCostPolicy();
         Zone = zone;
-        Console.WriteLine($"[Конструктор BaseOrder] Создана базовая часть заказа №{_orderId} (получатель: {_recipientName}, зона: {Zone.Name})");
+        Console.WriteLine($"[Конструктор BaseOrder] Создана базовая часть заказа №{_orderId} (получатель: {_recipientName}, зона: {Zone.Name}, тариф: {_costPolicy.Name})");
     }
 
     protected BaseOrder(BaseOrder other)
@@ -55,10 +61,10 @@ public abstract class BaseOrder
         _status = other._status;
         _courier = other._courier;
         Zone = other.Zone;
+        _costPolicy = other._costPolicy;
         Console.WriteLine($"[Конструктор копирования BaseOrder] Скопирована базовая часть заказа №{_orderId}");
     }
 
-    // protected-свойство: нужно наследникам для копирования и описания, но недоступно снаружи
     protected DeliveryZone Zone { get; set; }
 
     protected Cargo Cargo => _cargo;
@@ -90,98 +96,118 @@ public abstract class BaseOrder
         return _lastOrderId;
     }
 
-    protected static int NextOrderNumber()
+    public string GetCostPolicyName()
     {
-        return ++_lastOrderId;
+        return _costPolicy.Name;
+    }
+
+    public void SetCostPolicy(ICostPolicy policy)
+    {
+        if (policy is null)
+        {
+            throw new OrderRuleException("Нельзя установить пустую политику стоимости.");
+        }
+
+        _costPolicy = policy;
+    }
+
+    public string GetBindingInfo()
+    {
+        return "BaseOrder.GetBindingInfo() — невиртуальный метод базового класса (раннее связывание)";
+    }
+
+    public double CalculateDeliveryCost()
+    {
+        return Round(_costPolicy.CalculateCost(BaseDeliveryCost(), Cargo.Weight, Cargo.IsFragile, GetPriorityLevel()), 2);
+    }
+
+    public virtual string Describe()
+    {
+        return $"{Header()}, {CargoSummary()}, срок: {DeliveryDays} дн., стоимость: {CalculateDeliveryCost()} руб., тариф: {GetCostPolicyName()}";
     }
 
     public abstract string OrderType { get; }
 
     public abstract int DeliveryDays { get; }
 
-    public abstract double CalculateDeliveryCost();
-
-    public virtual string Describe()
-    {
-        return $"{Header()}, {CargoSummary()}, срок: {DeliveryDays} дн., стоимость: {CalculateDeliveryCost()} руб.";
-    }
-
     public abstract BaseOrder Clone();
 
-    public bool RenameZone(string newName)
+    public int CompareTo(BaseOrder? other)
+    {
+        if (other is null)
+        {
+            return 1;
+        }
+
+        var byAddress = string.Compare(_deliveryAddress, other._deliveryAddress, StringComparison.CurrentCulture);
+        return byAddress != 0 ? byAddress : _orderId.CompareTo(other._orderId);
+    }
+
+    public void RenameZone(string newName)
     {
         if (string.IsNullOrWhiteSpace(newName))
         {
-            return false;
+            throw new OrderRuleException($"Нельзя переименовать зону заказа №{_orderId}: пустое имя зоны.");
         }
 
         Zone.Rename(newName);
-        return true;
     }
 
-    public bool AssignCourier(Courier? courier)
+    public void AssignCourier(Courier? courier)
     {
         if (courier is null)
         {
-            Console.WriteLine("[Отказ Order] Передана пустая ссылка на курьера.");
-            return false;
+            throw new OrderRuleException("Передана пустая ссылка на курьера.");
         }
 
         if (_status != OrderStatus.Accepted)
         {
-            Console.WriteLine($"[Отказ Order] Заказ №{_orderId} нельзя назначить, его текущий статус: {StatusText}");
-            return false;
+            throw new OrderRuleException($"Заказ №{_orderId} нельзя назначить, его текущий статус: {StatusText}");
         }
 
-        if (!courier.TryAddLoad(Cargo.Weight))
-        {
-            Console.WriteLine($"[Order] Назначение заказа №{_orderId} курьеру {courier.Name} отклонено.");
-            return false;
-        }
-
+        courier.AddLoad(Cargo.Weight);
         _courier = courier;
         _status = OrderStatus.Assigned;
         Console.WriteLine($"[Order] Заказ №{_orderId} успешно назначен курьеру {_courier.Name}.");
-        return true;
     }
 
-    public bool StartDelivery()
+    public void StartDelivery()
     {
         if (_status != OrderStatus.Assigned || _courier is null)
         {
-            Console.WriteLine($"[Отказ Order] Нельзя начать доставку заказа №{_orderId}: не назначен курьер.");
-            return false;
+            throw new OrderRuleException($"Нельзя начать доставку заказа №{_orderId}: не назначен курьер.");
         }
 
         _status = OrderStatus.InTransit;
         Cargo.MarkAsInTransit();
         Console.WriteLine($"[Order] Заказ №{_orderId} передан курьеру и теперь В ПУТИ.");
-        return true;
     }
 
-    public bool CompleteDelivery(bool recipientConfirmed)
+    public void CompleteDelivery(bool recipientConfirmed)
     {
         if (_status != OrderStatus.InTransit)
         {
-            Console.WriteLine($"[Отказ Order] Нельзя завершить заказ №{_orderId}, так как он не в пути.");
-            return false;
+            throw new OrderRuleException($"Нельзя завершить заказ №{_orderId}, так как он не в пути.");
         }
 
         if (!recipientConfirmed)
         {
-            Console.WriteLine($"[Отказ Order] Нельзя закрыть заказ №{_orderId} без подтверждения получения от адресата!");
-            return false;
+            throw new ConfirmationRequiredException($"Нельзя закрыть заказ №{_orderId} без подтверждения получения от адресата!");
         }
 
+        if (_courier is null)
+        {
+            throw new OrderRuleException($"Курьер заказа №{_orderId} недоступен.");
+        }
+
+        _courier.RemoveLoad(Cargo.Weight);
         _status = OrderStatus.Delivered;
-        _courier?.RemoveLoad(Cargo.Weight);
         Console.WriteLine($"[Order] Заказ №{_orderId} успешно ДОСТАВЛЕН по адресу: {_deliveryAddress}");
-        return true;
     }
 
-    public bool TryRaiseCargoValue(double newValue)
+    public void RaiseCargoValue(double newValue)
     {
-        return Cargo.UpdateDeclaredValue(newValue);
+        Cargo.UpdateDeclaredValue(newValue);
     }
 
     public void RegisterWith(OrderTracker tracker)
@@ -216,12 +242,13 @@ public abstract class BaseOrder
             && _cargo.Weight.Equals(other._cargo.Weight)
             && _cargo.DeclaredValue.Equals(other._cargo.DeclaredValue)
             && _cargo.IsFragile == other._cargo.IsFragile
-            && Zone.Name == other.Zone.Name;
+            && Zone.Name == other.Zone.Name
+            && GetCostPolicyName() == other.GetCostPolicyName();
     }
 
     public override int GetHashCode()
     {
-        return HashCode.Combine(OrderType, _deliveryAddress, _recipientName, _cargo.Description, _cargo.Weight, Zone.Name);
+        return HashCode.Combine(OrderType, _deliveryAddress, _recipientName, _cargo.Description, _cargo.Weight, Zone.Name, GetCostPolicyName());
     }
 
     protected string Header()
@@ -242,5 +269,15 @@ public abstract class BaseOrder
     protected DeliveryZone CloneZone()
     {
         return new DeliveryZone(Zone);
+    }
+
+    protected virtual int GetPriorityLevel()
+    {
+        return 0;
+    }
+
+    protected static int NextOrderNumber()
+    {
+        return ++_lastOrderId;
     }
 }

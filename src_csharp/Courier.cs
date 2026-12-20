@@ -34,14 +34,10 @@ public class Courier
 
         if (maxCapacity <= 0.0)
         {
-            Console.WriteLine("[Ошибка Courier] Грузоподъёмность должна быть > 0. Установлено 10 кг.");
-            _maxCapacity = DefaultCapacity;
-        }
-        else
-        {
-            _maxCapacity = maxCapacity;
+            throw new ArgumentOutOfRangeException(nameof(maxCapacity), "Грузоподъёмность курьера должна быть больше 0 кг.");
         }
 
+        _maxCapacity = maxCapacity;
         Console.WriteLine($"[Конструктор Courier] Нанят курьер: {_name} ({VehicleName}, макс. {_maxCapacity} кг)");
     }
 
@@ -66,48 +62,43 @@ public class Courier
         _ => "Неизвестно"
     };
 
-    public bool OpenShift()
+    public void OpenShift()
     {
         if (_isShiftOpen)
         {
-            Console.WriteLine($"[Отказ Courier] У курьера {_name} уже открыта активная смена!");
-            return false;
+            throw new OrderRuleException($"У курьера {_name} уже открыта активная смена!");
         }
 
         _isShiftOpen = true;
         Console.WriteLine($"[Courier] Курьер {_name} открыл рабочую смену.");
-        return true;
     }
 
     public void CloseShift()
     {
         if (_currentLoad > 0.0)
         {
-            Console.WriteLine($"[Отказ Courier] Нельзя закрыть смену: у курьера {_name} ещё есть груз на руках ({_currentLoad} кг)!");
-            return;
+            throw new OrderRuleException($"Нельзя закрыть смену: у курьера {_name} ещё есть груз на руках ({_currentLoad} кг)!");
         }
 
         _isShiftOpen = false;
         Console.WriteLine($"[Courier] Курьер {_name} закрыл рабочую смену.");
     }
 
-    public bool TryAddLoad(double weight)
+    public void AddLoad(double weight)
     {
         if (!_isShiftOpen)
         {
-            Console.WriteLine($"[Отказ Courier] Курьер {_name} не на смене!");
-            return false;
+            throw new OrderRuleException($"Курьер {_name} не на смене!");
         }
 
         if (_currentLoad + weight > _maxCapacity)
         {
-            Console.WriteLine($"[Отказ Courier] Перегруз! Курьер {_name} ({VehicleName}) может взять ещё только {AvailableCapacity} кг, а груз весит {weight} кг.");
-            return false;
+            throw new CourierOverloadException(
+                $"Перегруз! Курьер {_name} ({VehicleName}) может взять ещё только {AvailableCapacity} кг, а груз весит {weight} кг.");
         }
 
         _currentLoad += weight;
         Console.WriteLine($"[Courier] Курьер {_name} принял груз ({weight} кг). Текущая загрузка: {_currentLoad}/{_maxCapacity} кг.");
-        return true;
     }
 
     public void RemoveLoad(double weight)

@@ -1,16 +1,14 @@
-using static System.Math;
-
 namespace CourierService;
 
-public sealed class ExpressOrder : BaseOrder
+public sealed class ExpressOrder : BaseOrder, ITrackable
 {
     private const int MinPriority = 1;
     private const int MaxPriority = 3;
 
-    private int _priority;
+    private readonly int _priority;
 
     public ExpressOrder()
-        : base()
+        : base(new ExpressCostPolicy())
     {
         _priority = MinPriority;
         Console.WriteLine($"[Конструктор ExpressOrder] Создан экспресс-заказ №{OrderId} (конструктор по умолчанию)");
@@ -24,10 +22,12 @@ public sealed class ExpressOrder : BaseOrder
         double declaredValue,
         bool fragile,
         DeliveryZone zone,
-        int priority = 1)
-        : base(deliveryAddress, recipientName, cargoDesc, weight, declaredValue, fragile, zone)
+        int priority = 1,
+        ICostPolicy? costPolicy = null)
+        : base(deliveryAddress, recipientName, cargoDesc, weight, declaredValue, fragile, zone,
+            costPolicy ?? new ExpressCostPolicy())
     {
-        _priority = Clamp(priority, MinPriority, MaxPriority);
+        _priority = Math.Clamp(priority, MinPriority, MaxPriority);
         Console.WriteLine($"[Конструктор ExpressOrder] Создан экспресс-заказ №{OrderId} (конструктор с параметрами, приоритет {_priority})");
     }
 
@@ -45,18 +45,35 @@ public sealed class ExpressOrder : BaseOrder
 
     public override int DeliveryDays => 1;
 
-    public override double CalculateDeliveryCost()
-    {
-        return Round(BaseDeliveryCost() * 1.5 + 500.0 * _priority, 2);
-    }
+    public bool IsTrackable => true;
 
     public override string Describe()
     {
-        return $"{Header()}, {CargoSummary()}, приоритет: {_priority}, срок: {DeliveryDays} дн., стоимость: {CalculateDeliveryCost()} руб. (экспресс-тариф)";
+        return $"{Header()}, {CargoSummary()}, приоритет: {_priority}, срок: {DeliveryDays} дн., стоимость: {CalculateDeliveryCost()} руб., тариф: {GetCostPolicyName()}";
+    }
+
+    public new string GetBindingInfo()
+    {
+        return "ExpressOrder.GetBindingInfo() — метод наследника (скрывает невиртуальный метод базы)";
+    }
+
+    public string GetTrackingCode()
+    {
+        return $"EXP-{OrderId}";
+    }
+
+    public string GetTrackingStatus()
+    {
+        return $"Экспресс-заказ №{OrderId}, статус: {StatusText}, приоритет: {_priority}";
     }
 
     public override BaseOrder Clone()
     {
         return new ExpressOrder(this);
+    }
+
+    protected override int GetPriorityLevel()
+    {
+        return _priority;
     }
 }

@@ -28,24 +28,16 @@ public class Cargo
 
         if (weight <= 0.0)
         {
-            Console.WriteLine("[Ошибка Cargo] Вес должен быть больше 0! Установлено значение 1.0 кг.");
-            _weight = DefaultWeight;
-        }
-        else
-        {
-            _weight = weight;
+            throw new ArgumentOutOfRangeException(nameof(weight), "Вес груза должен быть больше 0 кг.");
         }
 
         if (declaredValue < 0.0)
         {
-            Console.WriteLine("[Ошибка Cargo] Ценность не может быть отрицательной! Установлено 0.");
-            _declaredValue = 0.0;
-        }
-        else
-        {
-            _declaredValue = declaredValue;
+            throw new ArgumentOutOfRangeException(nameof(declaredValue), "Объявленная ценность не может быть отрицательной.");
         }
 
+        _weight = weight;
+        _declaredValue = declaredValue;
         Console.WriteLine($"[Конструктор Cargo] Создан груз: \"{_description}\" ({_weight} кг)");
     }
 
@@ -57,23 +49,20 @@ public class Cargo
 
     public bool IsFragile => _isFragile;
 
-    public bool UpdateDeclaredValue(double newValue)
+    public void UpdateDeclaredValue(double newValue)
     {
         if (_isInTransit && newValue > _declaredValue)
         {
-            Console.WriteLine($"[Отказ Cargo] Нельзя повысить объявленную ценность груза \"{_description}\", так как он уже в пути!");
-            return false;
+            throw new CargoRuleException($"Нельзя повысить объявленную ценность груза \"{_description}\", так как он уже в пути!");
         }
 
         if (newValue < 0.0)
         {
-            Console.WriteLine("[Отказ Cargo] Ценность не может быть отрицательной.");
-            return false;
+            throw new CargoRuleException("Ценность не может быть отрицательной.");
         }
 
         _declaredValue = newValue;
         Console.WriteLine($"[Cargo] Новая объявленная ценность груза \"{_description}\": {_declaredValue} руб.");
-        return true;
     }
 
     public void MarkAsInTransit()

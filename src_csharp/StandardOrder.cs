@@ -1,10 +1,8 @@
-using static System.Math;
-
 namespace CourierService;
 
-public class StandardOrder : BaseOrder
+public class StandardOrder : BaseOrder, ITrackable
 {
-    private bool _isContactless;
+    private readonly bool _isContactless;
 
     public StandardOrder()
         : base()
@@ -21,8 +19,10 @@ public class StandardOrder : BaseOrder
         double declaredValue,
         bool fragile,
         DeliveryZone zone,
-        bool isContactless = false)
-        : base(deliveryAddress, recipientName, cargoDesc, weight, declaredValue, fragile, zone)
+        bool isContactless = false,
+        ICostPolicy? costPolicy = null)
+        : base(deliveryAddress, recipientName, cargoDesc, weight, declaredValue, fragile, zone,
+            costPolicy ?? new StandardCostPolicy())
     {
         _isContactless = isContactless;
         Console.WriteLine($"[Конструктор StandardOrder] Создан стандартный заказ №{OrderId} (конструктор с параметрами)");
@@ -41,32 +41,33 @@ public class StandardOrder : BaseOrder
 
     public override int DeliveryDays => 3;
 
+    public bool IsTrackable => true;
+
     public StandardOrder ShallowCopy()
     {
         var copy = (StandardOrder)MemberwiseClone();
-        Console.WriteLine($"[StandardOrder] ShallowCopy() через MemberwiseClone(): зона общая с оригиналом");
+        Console.WriteLine("[StandardOrder] ShallowCopy() через MemberwiseClone(): зона общая с оригиналом");
         return copy;
-    }
-
-    public override double CalculateDeliveryCost()
-    {
-        var cost = BaseDeliveryCost();
-        if (Cargo.IsFragile)
-        {
-            cost += 300.0;
-        }
-
-        if (_isContactless)
-        {
-            cost += 150.0;
-        }
-
-        return Round(cost, 2);
     }
 
     public override string Describe()
     {
         return $"{base.Describe()}, бесконтактная доставка: {(_isContactless ? "да" : "нет")}";
+    }
+
+    public new string GetBindingInfo()
+    {
+        return "StandardOrder.GetBindingInfo() — метод наследника (скрывает невиртуальный метод базы)";
+    }
+
+    public string GetTrackingCode()
+    {
+        return $"STD-{OrderId}";
+    }
+
+    public string GetTrackingStatus()
+    {
+        return $"Стандартный заказ №{OrderId}, статус: {StatusText}, зона: {ZoneName}";
     }
 
     public override BaseOrder Clone()
