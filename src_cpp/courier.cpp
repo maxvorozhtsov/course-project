@@ -1,9 +1,24 @@
 #include "courier.hpp"
 
+#include "exceptions.hpp"
+
 #include <iostream>
+#include <sstream>
 
 namespace courier
 {
+
+    namespace
+    {
+
+        std::string FormatNumber(double value)
+        {
+            std::ostringstream out;
+            out << value;
+            return out.str();
+        }
+
+    } // namespace
 
     Courier::Courier()
     {
@@ -13,74 +28,67 @@ namespace courier
     Courier::Courier(std::string_view name, VehicleType vehicleType, double maxCapacity)
         : m_name{ name }
         , m_vehicleType{ vehicleType }
+        , m_maxCapacity{ maxCapacity }
     {
         if (maxCapacity <= 0.0)
         {
-            std::cout << "[Ошибка Courier] Грузоподъёмность должна быть > 0. Установлено 10 кг.\n";
-            m_maxCapacity = DEFAULT_CAPACITY;
-        }
-        else
-        {
-            m_maxCapacity = maxCapacity;
+            throw InvalidCourierException{ "Грузоподъёмность курьера должна быть больше 0 кг." };
         }
 
         std::cout << "[Конструктор Courier] Нанят курьер: " << m_name << " (" << GetVehicleTypeStr()
             << ", макс. " << m_maxCapacity << " кг)\n";
     }
 
-    Courier::~Courier()
+    Courier::~Courier() noexcept
     {
         std::cout << "[Деструктор Courier] Удалён объект курьера: " << m_name << "\n";
     }
 
-    bool Courier::OpenShift()
+    void Courier::OpenShift()
     {
         if (m_isShiftOpen)
         {
-            std::cout << "[Отказ Courier] У курьера " << m_name << " уже открыта активная смена!\n";
-            return false;
+            throw OrderRuleException{ "У курьера " + m_name + " уже открыта активная смена!" };
         }
 
         m_isShiftOpen = true;
         std::cout << "[Courier] Курьер " << m_name << " открыл рабочую смену.\n";
-        return true;
     }
 
     void Courier::CloseShift()
     {
         if (m_currentLoad > 0.0)
         {
-            std::cout << "[Отказ Courier] Нельзя закрыть смену: у курьера " << m_name
-                << " ещё есть груз на руках (" << m_currentLoad << " кг)!\n";
-            return;
+            throw OrderRuleException{ "Нельзя закрыть смену: у курьера " + m_name
+                + " ещё есть груз на руках (" + FormatNumber(m_currentLoad) + " кг)!" };
         }
 
         m_isShiftOpen = false;
         std::cout << "[Courier] Курьер " << m_name << " закрыл рабочую смену.\n";
     }
 
-    bool Courier::TryAddLoad(double weight)
+    void Courier::AddLoad(double weight)
     {
         if (!m_isShiftOpen)
         {
-            std::cout << "[Отказ Courier] Курьер " << m_name << " не на смене!\n";
-            return false;
+            throw OrderRuleException{ "Курьер " + m_name + " не на смене!" };
         }
 
         if (m_currentLoad + weight > m_maxCapacity)
         {
-            std::cout << "[Отказ Courier] Перегруз! Курьер " << m_name << " (" << GetVehicleTypeStr()
-                << ") может взять ещё только " << GetAvailableCapacity() << " кг, а груз весит " << weight << " кг.\n";
-            return false;
+            std::ostringstream message;
+            message << "Перегруз! Курьер " << m_name << " (" << GetVehicleTypeStr()
+                << ") может взять ещё только " << GetAvailableCapacity() << " кг, а груз весит "
+                << weight << " кг.";
+            throw CourierOverloadException{ message.str() };
         }
 
         m_currentLoad += weight;
-        std::cout << "[Courier] Курьер " << m_name << " принял груз (" << weight << " кг). Текущая загрузка: "
-            << m_currentLoad << "/" << m_maxCapacity << " кг.\n";
-        return true;
+        std::cout << "[Courier] Курьер " << m_name << " принял груз (" << weight
+            << " кг). Текущая загрузка: " << m_currentLoad << "/" << m_maxCapacity << " кг.\n";
     }
 
-    void Courier::RemoveLoad(double weight)
+    void Courier::RemoveLoad(double weight) noexcept
     {
         m_currentLoad -= weight;
         if (m_currentLoad < 0.0)
