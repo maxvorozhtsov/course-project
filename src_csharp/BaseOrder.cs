@@ -223,6 +223,11 @@ public abstract class BaseOrder : IComparable<BaseOrder>
         Console.WriteLine($"  Курьер: {courierName}");
     }
 
+    public override string ToString()
+    {
+        return Describe();
+    }
+
     public override bool Equals(object? obj)
     {
         if (ReferenceEquals(this, obj))
