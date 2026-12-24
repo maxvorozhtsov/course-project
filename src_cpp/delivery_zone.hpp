@@ -1,5 +1,6 @@
 #pragma once
 
+#include <compare>
 #include <string>
 #include <string_view>
 
@@ -31,6 +32,9 @@ namespace courier
         {
             return m_baseRate;
         }
+
+        [[nodiscard]] bool operator==(const DeliveryZone& other) const = default;
+        [[nodiscard]] auto operator<=>(const DeliveryZone& other) const = default;
 
     private:
         static constexpr auto DEFAULT_NAME = "Стандартная зона";

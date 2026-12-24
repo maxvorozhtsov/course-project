@@ -5,6 +5,7 @@
 #include "standard_cost_policy.hpp"
 
 #include <iostream>
+#include <ostream>
 #include <sstream>
 
 namespace courier
@@ -320,6 +321,11 @@ namespace courier
         default:
             return "Неизвестно";
         }
+    }
+
+    std::ostream& operator<<(std::ostream& out, const BaseOrder& order)
+    {
+        return out << order.Describe();
     }
 
 } // namespace courier

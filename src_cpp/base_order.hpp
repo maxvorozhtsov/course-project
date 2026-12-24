@@ -6,6 +6,7 @@
 #include "delivery_zone.hpp"
 
 #include <cstdint>
+#include <iosfwd>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -125,5 +126,7 @@ namespace courier
             return ++s_lastOrderId;
         }
     };
+
+    std::ostream& operator<<(std::ostream& out, const BaseOrder& order);
 
 } // namespace courier
