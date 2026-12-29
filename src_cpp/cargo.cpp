@@ -1,5 +1,7 @@
 #include "cargo.hpp"
 
+#include "exceptions.hpp"
+
 #include <iostream>
 
 namespace courier
@@ -16,53 +18,44 @@ namespace courier
     {
         if (weight <= 0.0)
         {
-            std::cout << "[Ошибка Cargo] Вес должен быть больше 0! Установлено значение 1.0 кг.\n";
-            m_weight = DEFAULT_WEIGHT;
-        }
-        else
-        {
-            m_weight = weight;
+            throw InvalidCargoException{ "Вес груза должен быть больше 0 кг." };
         }
 
         if (declaredValue < 0.0)
         {
-            std::cout << "[Ошибка Cargo] Ценность не может быть отрицательной! Установлено 0.\n";
-            m_declaredValue = 0.0;
+            throw InvalidCargoException{ "Объявленная ценность не может быть отрицательной." };
         }
-        else
-        {
-            m_declaredValue = declaredValue;
-        }
+
+        m_weight = weight;
+        m_declaredValue = declaredValue;
 
         std::cout << "[Конструктор Cargo] Создан груз: \"" << m_description << "\" (" << m_weight << " кг)\n";
     }
 
-    Cargo::~Cargo()
+    Cargo::~Cargo() noexcept
     {
         std::cout << "[Деструктор Cargo] Уничтожен груз: \"" << m_description << "\"\n";
     }
 
-    bool Cargo::UpdateDeclaredValue(double newValue)
+    void Cargo::UpdateDeclaredValue(double newValue)
     {
         if (m_isInTransit && newValue > m_declaredValue)
         {
-            std::cout << "[Отказ Cargo] Нельзя повысить объявленную ценность груза \"" << m_description
-                << "\", так как он уже в пути!\n";
-            return false;
+            throw CargoRuleException{ "Нельзя повысить объявленную ценность груза \"" + m_description
+                + "\", так как он уже в пути!" };
         }
 
         if (newValue < 0.0)
         {
-            std::cout << "[Отказ Cargo] Ценность не может быть отрицательной.\n";
-            return false;
+            throw CargoRuleException{ "Ценность не может быть отрицательной." };
         }
 
         m_declaredValue = newValue;
-        std::cout << "[Cargo] Новая объявленная ценность груза \"" << m_description << "\": " << m_declaredValue << " руб.\n";
-        return true;
+        std::cout << "[Cargo] Новая объявленная ценность груза \"" << m_description << "\": "
+            << m_declaredValue << " руб.\n";
     }
 
-    void Cargo::MarkAsInTransit()
+    void Cargo::MarkAsInTransit() noexcept
     {
         m_isInTransit = true;
     }
