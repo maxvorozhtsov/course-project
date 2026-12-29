@@ -2,9 +2,13 @@
 
 #include "base_order.hpp"
 
+#include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <iterator>
 #include <memory>
+#include <numeric>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -53,12 +57,9 @@ namespace courier
 
         [[nodiscard]] double TotalCost() const
         {
-            double total = 0.0;
-            for (const auto& order : m_orders)
-            {
-                total += order->CalculateDeliveryCost();
-            }
-            return total;
+            return std::accumulate(m_orders.begin(), m_orders.end(), 0.0, [](double total, const std::unique_ptr<T>& order) {
+                return total + order->CalculateDeliveryCost();
+            });
         }
 
         [[nodiscard]] const std::vector<std::unique_ptr<T>>& Items() const noexcept
@@ -76,10 +77,7 @@ namespace courier
         void TakeAll(OrderCatalog<U>& other)
         {
             auto released = other.ReleaseAll();
-            for (auto& order : released)
-            {
-                m_orders.push_back(std::move(order));
-            }
+            std::ranges::move(released, std::back_inserter(m_orders));
         }
 
     private:

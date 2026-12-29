@@ -48,6 +48,11 @@ namespace courier
         [[nodiscard]] virtual std::unique_ptr<BaseOrder> Clone() const = 0;
         [[nodiscard]] std::string GetCostPolicyName() const;
 
+        [[nodiscard]] bool GetIsFragile() const
+        {
+            return m_cargo.GetIsFragile();
+        }
+
         [[nodiscard]] IdType GetOrderId() const
         {
             return m_orderId;
