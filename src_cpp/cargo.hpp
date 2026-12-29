@@ -22,10 +22,14 @@ namespace courier
     public:
         Cargo();
         Cargo(std::string_view description, double weight, double declaredValue, bool isFragile);
-        ~Cargo();
+        Cargo(const Cargo&) = default;
+        Cargo& operator=(const Cargo&) = default;
+        Cargo(Cargo&&) noexcept = default;
+        Cargo& operator=(Cargo&&) noexcept = default;
+        ~Cargo() noexcept;
 
-        bool UpdateDeclaredValue(double newValue);
-        void MarkAsInTransit();
+        void UpdateDeclaredValue(double newValue);
+        void MarkAsInTransit() noexcept;
         void PrintInfo() const;
 
         [[nodiscard]] double GetWeight() const
