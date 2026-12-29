@@ -27,18 +27,12 @@ public class OrderCatalog<T>
 
     public double TotalCost()
     {
-        var total = 0.0;
-        foreach (var order in _items)
-        {
-            total += order.CalculateDeliveryCost();
-        }
-
-        return total;
+        return _items.Sum(order => order.CalculateDeliveryCost());
     }
 
     public List<T> ReleaseAll()
     {
-        var released = new List<T>(_items);
+        var released = _items.ToList();
         _items.Clear();
         return released;
     }
@@ -46,9 +40,6 @@ public class OrderCatalog<T>
     public void TakeAll<U>(OrderCatalog<U> other)
         where U : T
     {
-        foreach (var order in other.ReleaseAll())
-        {
-            _items.Add(order);
-        }
+        _items.AddRange(other.ReleaseAll());
     }
 }

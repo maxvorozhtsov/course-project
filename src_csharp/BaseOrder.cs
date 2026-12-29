@@ -75,6 +75,8 @@ public abstract class BaseOrder : IComparable<BaseOrder>
 
     public string RecipientName => _recipientName;
 
+    public bool IsFragile => _cargo.IsFragile;
+
     public string ZoneName => Zone.Name;
 
     public string StatusText => _status switch

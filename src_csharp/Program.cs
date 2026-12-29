@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text;
 using static System.Console;
 using static System.Math;
-using OrderList = System.Collections.Generic.List<CourierService.BaseOrder>;
 
 namespace CourierService;
 
@@ -16,101 +15,167 @@ internal static class Program
         WriteLine("=========================================================");
     }
 
+    private static void PrintAll<T>(string title, IEnumerable<T> items)
+    {
+        Write(title);
+        Write(": ");
+        foreach (var item in items)
+        {
+            Write($"{item}; ");
+        }
+
+        WriteLine();
+    }
+
     private static void Main()
     {
         OutputEncoding = Encoding.UTF8;
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
-        PrintSectionTitle("1. ПЕРЕГРУЗКА МЕТОДОВ: ПОИСК ЗАКАЗА ПО АДРЕСУ И НОМЕРУ");
+        var service = new DispatchService();
+        service.AddOrder(new StandardOrder(
+            "ул. Ленина, 45, кв. 12", "Иванов И.И.", "Холодильник малый", 28.0, 25000.0, true,
+            new DeliveryZone("Зона A-1", 100.0), false));
+        service.AddOrder(new ExpressOrder(
+            "пр. Мира, 10", "Петров П.П.", "Документы", 0.5, 500.0, false,
+            new DeliveryZone("Зона B-7", 140.0), 2));
+        service.AddOrder(new PickupOrder(
+            "ул. Мира, 3", "Орлов О.О.", "Книги", 3.0, 1500.0, false,
+            new DeliveryZone("Зона P-1", 60.0), "Пункт выдачи №5"));
+        service.AddOrder(new ExpressOrder(
+            "ул. Строителей, 7", "Сидорова А.А.", "Стекло", 2.0, 3000.0, true,
+            new DeliveryZone("Зона B-7", 140.0), 3));
+
+        PrintSectionTitle("1. КОНТЕЙНЕРЫ: List<T>, T[], LinkedList<T>, SortedDictionary, Span<T>");
+        WriteLine($"List<BaseOrder> — заказы базового и производных классов: {service.Orders.Count}");
+        foreach (var order in service.Orders)
         {
-            OrderList orders = new()
-            {
-                new StandardOrder("ул. Ленина, 45, кв. 12", "Иванов И.И.", "Холодильник малый", 28.0, 25000.0, true,
-                    new DeliveryZone("Зона A-1", 100.0), false),
-                new ExpressOrder("пр. Мира, 10", "Петров П.П.", "Документы", 0.5, 500.0, false,
-                    new DeliveryZone("Зона B-7", 140.0), 2),
-                new PickupOrder("ул. Мира, 3", "Орлов О.О.", "Книги", 3.0, 1500.0, false,
-                    new DeliveryZone("Зона P-1", 60.0), "Пункт выдачи №5"),
-            };
-
-            const string address = "ул. Ленина, 45, кв. 12";
-            var expressId = orders[1].OrderId;
-            WriteLine($"Ищем по адресу \"{address}\" — перегрузка FindOrder(orders, string):");
-            var byAddress = OrderQueries.FindOrder(orders, address);
-            if (byAddress is not null)
-            {
-                WriteLine($"  Найден заказ №{byAddress.OrderId} ({byAddress.OrderType}): {byAddress}");
-            }
-
-            WriteLine($"Ищем по номеру {expressId} — перегрузка FindOrder(orders, int):");
-            var byId = OrderQueries.FindOrder(orders, expressId);
-            if (byId is not null)
-            {
-                WriteLine($"  Найден заказ №{byId.OrderId} ({byId.OrderType}): {byId}");
-            }
-
-            WriteLine("\n--- Вывод через переопределённый ToString() (аналог operator<< в C++) ---");
-            foreach (var order in orders)
-            {
-                WriteLine(order);
-            }
+            WriteLine($"  {order}");
         }
 
-        PrintSectionTitle("2. ПЕРЕГРУЗКА ОПЕРАТОРОВ: MONEY, == / != / < / > ПОВЕРХ Equals И GetHashCode");
+        PrintAll("Money[] — тарифы хранения", service.StorageRates);
+
+        service.EnqueuePickup("Иванов");
+        service.EnqueuePickup("Петров");
+        service.EnqueuePickup("Сидорова");
+        PrintAll("LinkedList<string> — очередь на выдачу", service.PickupQueue);
+        var removedFromQueue = service.RemoveFromQueue("Петров");
+        WriteLine($"LinkedList.Contains/Remove: \"Петров\" удалён = {removedFromQueue}");
+        PrintAll("LinkedList<string> после удаления", service.PickupQueue);
+
+        service.AddDebt("Петров", Money.FromRubles(120));
+        service.AddDebt("Иванов", Money.FromRubles(30));
+        service.AddDebt("Сидорова", Money.FromRubles(15));
+        service.AddDebt("Иванов", Money.FromRubles(20));
+        WriteLine("SortedDictionary<string, Money> — долги получателей (по алфавиту):");
+        foreach (var pair in service.Debts)
         {
-            var dailyFine = Money.FromRubles(10);
-            var deposit = Money.FromRubles(250, 50);
-            var total = dailyFine * 12 + deposit;
-            WriteLine($"dailyFine * 12 + deposit = {total}");
-            WriteLine($"Money.FromRubles(10) == Money.FromRubles(10, 0): {Money.FromRubles(10) == Money.FromRubles(10, 0)}");
-            WriteLine($"Money.FromRubles(10) != Money.FromRubles(10, 0): {Money.FromRubles(10) != Money.FromRubles(10, 0)}");
-            WriteLine($"dailyFine < deposit: {dailyFine < deposit}");
-            WriteLine($"deposit > dailyFine: {deposit > dailyFine}");
-            WriteLine($"total.Equals(Money.FromRubles(370, 50)): {total.Equals(Money.FromRubles(370, 50))}");
-            WriteLine($"total.GetHashCode() == Money.FromRubles(370, 50).GetHashCode(): {total.GetHashCode() == Money.FromRubles(370, 50).GetHashCode()}");
-            WriteLine(OrderAudit.Describe(total));
+            WriteLine($"  {pair.Key}: {pair.Value}");
         }
 
-        PrintSectionTitle("3. ОБОБЩЁННЫЙ МЕТОД Percent<T> С ОГРАНИЧЕНИЕМ where T : INumber<T>");
+        WriteLine($"  Итого долгов: {service.TotalDebt()}");
+
+        Money[] fees = { Money.FromRubles(120), Money.FromRubles(250, 50), Money.FromRubles(99, 99) };
+        WriteLine($"Span<T> TotalFees: весь массив = {DispatchService.TotalFees(fees)}, "
+            + $"первые два = {DispatchService.TotalFees(fees.AsSpan(0, 2))}, "
+            + $"тарифы хранения = {DispatchService.TotalFees(service.StorageRatesSpan)}");
+
+        PrintSectionTitle("2. АЛГОРИТМЫ И LINQ");
+        var foundByAddress = service.FindByAddress("ул. Ленина, 45, кв. 12");
+        WriteLine($"Find по адресу: {(foundByAddress is null ? "не найден" : $"№{foundByAddress.OrderId} ({foundByAddress.OrderType})")}");
+        var foundById = service.FindById(foundByAddress?.OrderId ?? 0);
+        WriteLine($"Find по номеру: {(foundById is null ? "не найден" : $"№{foundById.OrderId} ({foundById.OrderType})")}");
+
+        var cheapest = service.CheapestOrder();
+        var mostExpensive = service.MostExpensiveOrder();
+        WriteLine($"MinBy: дешёвый заказ №{cheapest?.OrderId} = {cheapest?.CalculateDeliveryCost()} руб.; "
+            + $"MaxBy: дорогой заказ №{mostExpensive?.OrderId} = {mostExpensive?.CalculateDeliveryCost()} руб.");
+
+        service.SortByCostDescending();
+        Write("List.Sort по стоимости (убывание): ");
+        foreach (var order in service.Orders)
         {
-            WriteLine($"Percent(3, 12) [T = int] = {OrderMath.Percent(3, 12)}");
-            WriteLine($"Percent(1.5, 6.0) [T = double] = {OrderMath.Percent(1.5, 6.0)}");
-            WriteLine($"Percent(28.0, 100.0) [T = double] = {OrderMath.Percent(28.0, 100.0)}");
+            Write($"№{order.OrderId}={order.CalculateDeliveryCost()} руб.; ");
         }
 
-        PrintSectionTitle("4. ОБОБЩЁННЫЙ КЛАСС OrderCatalog<T> С ОГРАНИЧЕНИЕМ where T : BaseOrder");
+        WriteLine();
+
+        var expressOrders = service.OrdersByType("Экспресс");
+        WriteLine($"Where(...).ToList() (Экспресс): {expressOrders.Count} заказ(ов): "
+            + $"{string.Join(", ", expressOrders.Select(order => $"№{order.OrderId}"))}");
+
+        WriteLine("Where + Select (ленивый запрос, получатели экспресса):");
+        foreach (var name in service.ExpressRecipients())
         {
-            var standards = new OrderCatalog<StandardOrder>("Стандартные заказы");
-            standards.Add(new StandardOrder("ул. Ленина, 45, кв. 12", "Иванов И.И.", "Холодильник малый", 28.0, 25000.0, true,
-                new DeliveryZone("Зона A-1", 100.0), false));
-            standards.Add(new StandardOrder("ул. Мира, 3", "Орлов О.О.", "Книги", 3.0, 1500.0, false,
-                new DeliveryZone("Зона P-1", 60.0), true));
-
-            var expressOrders = new OrderCatalog<ExpressOrder>("Экспресс-заказы");
-            expressOrders.Add(new ExpressOrder("пр. Мира, 10", "Петров П.П.", "Документы", 0.5, 500.0, false,
-                new DeliveryZone("Зона B-7", 140.0), 2));
-
-            WriteLine($"Каталог StandardOrder: размер = {standards.Size}, суммарная стоимость = {standards.TotalCost()} руб.");
-            WriteLine($"standards[0] как StandardOrder: {standards[0]} | бесконтактная доставка: {standards[0].IsContactless}");
-            WriteLine($"Каталог ExpressOrder: размер = {expressOrders.Size}, суммарная стоимость = {expressOrders.TotalCost()} руб.");
-            WriteLine($"expressOrders[0] как ExpressOrder: {expressOrders[0]} | приоритет: {expressOrders[0].Priority}");
-
-            var allOrders = new OrderCatalog<BaseOrder>("Все заказы");
-            allOrders.Add(new PickupOrder("ул. Мира, 3", "Орлов О.О.", "Книги", 3.0, 1500.0, false,
-                new DeliveryZone("Зона P-1", 60.0), "Пункт выдачи №5"));
-
-            allOrders.TakeAll(standards);
-            allOrders.TakeAll(expressOrders);
-
-            WriteLine($"После TakeAll<U>: allOrders.Size = {allOrders.Size}, standards.Size = {standards.Size}, expressOrders.Size = {expressOrders.Size}");
-            WriteLine($"Суммарная стоимость allOrders = {allOrders.TotalCost()} руб.");
-            foreach (var order in allOrders.Items)
-            {
-                WriteLine($"  {order}");
-            }
+            WriteLine($"  {name}");
         }
 
-        PrintSectionTitle("5. ИТОГ");
-        WriteLine($"Демонстрация using static System.Math: Round(PI, 3) = {Round(PI, 3)}");
+        PrintAll("Select: стоимости заказов", service.CalculateAllCosts());
+        WriteLine($"Any (есть хрупкий экспресс): {service.HasFragileExpress()}");
+
+        service.AddTask(new DeliveryTask { Recipient = "Иванов", Cargo = "Материалы", OverdueDays = 0, Returned = true });
+        service.AddTask(new DeliveryTask { Recipient = "Петров", Cargo = "Документы", OverdueDays = 12, Returned = false });
+        service.AddTask(new DeliveryTask { Recipient = "Сидорова", Cargo = "Оборудование", OverdueDays = 40, Returned = false });
+        service.AddTask(new DeliveryTask { Recipient = "Козлов", Cargo = "Книги", OverdueDays = 2, Returned = false });
+        var archive = service.ArchiveTasks();
+        WriteLine($"ToList (архив задач): {archive.Count} записей");
+        service.RemoveReturnedTasks();
+        WriteLine($"RemoveAll (возвращённые задачи): осталось {service.Tasks.Count}");
+        foreach (var task in service.Tasks)
+        {
+            WriteLine($"  {task.Recipient}: {task.Cargo}, просрочка {task.OverdueDays} дн.");
+        }
+
+        PrintSectionTitle("3. ЗАХВАТ ПЕРЕМЕННОЙ В ЛЯМБДЕ");
+        var limit = 10;
+        Func<DeliveryTask, bool> isOverdue = task => task.OverdueDays > limit;
+        WriteLine($"при limit = {limit}: просрочено > limit = {service.Tasks.Count(isOverdue)}");
+        limit = 30;
+        WriteLine($"после limit = {limit}: та же лямбда видит новое значение = {service.Tasks.Count(isOverdue)}");
+
+        service.SetOverdueLimit(5);
+        WriteLine($"лямбда в методе (захват this): просрочено > 5 дней = {service.CountOverdueTasks()}");
+        service.SetOverdueLimit(20);
+        WriteLine($"лямбда в методе (захват this): просрочено > 20 дней = {service.CountOverdueTasks()}");
+
+        PrintSectionTitle("4. ВАРИАНТЫ: abstract record Payment + switch");
+        var payments = new List<Payment>
+        {
+            new Cash(Money.FromRubles(120)),
+            new Card(Money.FromRubles(400), "4421"),
+            new Waiver("сотрудник"),
+        };
+        foreach (var payment in payments)
+        {
+            WriteLine($"  {DispatchService.DescribePayment(payment)}");
+        }
+
+        var paid = payments.Aggregate(Money.FromRubles(0), (sum, payment) => sum + DispatchService.PaidAmount(payment));
+        WriteLine($"  Оплачено наличными и картой: {paid}");
+
+        PrintSectionTitle("5. Func<T, TResult> В ПОЛЕ: ЗАМЕНА ПОВЕДЕНИЯ");
+        var calculator = new LateFeeCalculator(days => Money.FromRubles(10) * days);
+        WriteLine($"штраф 10 руб./день: 12 дней = {calculator.FeeFor(12)}");
+        calculator.Policy = days =>
+        {
+            var fine = Money.FromRubles(5) * days;
+            return fine > Money.FromRubles(100) ? Money.FromRubles(100) : fine;
+        };
+        WriteLine($"льготный (5 руб./день, не более 100): 12 дней = {calculator.FeeFor(12)}, 40 дней = {calculator.FeeFor(40)}");
+        PrintAll("Select: штрафы по просроченным задачам", service.CalculateLateFees(calculator));
+
+        service.RemovePickupOrders();
+        WriteLine($"RemoveAll (удалены заказы самовывоза): осталось {service.Orders.Count} заказов");
+
+        PrintSectionTitle("6. ОБОБЩЁННЫЙ МЕТОД PrintAll<T> (замена обобщённой лямбды)");
+        PrintAll("Money[] тарифы", service.StorageRates);
+        PrintAll("LinkedList<string> очередь", service.PickupQueue);
+        PrintAll("List<Money> штрафы", service.CalculateLateFees(calculator));
+        WriteLine($"using static System.Math: Round(PI, 3) = {Round(PI, 3)}");
+
+        WriteLine();
+        WriteLine("=========================================================");
+        WriteLine("ГОТОВО: коллекции, LINQ, лямбды, варианты и Func<T, TResult>");
+        WriteLine("=========================================================");
     }
 }
