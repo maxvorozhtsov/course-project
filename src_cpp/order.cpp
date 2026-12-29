@@ -23,9 +23,9 @@ namespace courier
         std::cout << "[Деструктор Order] Заказ №" << m_orderId << " удаляется из системы.\n";
     }
 
-    bool Order::AssignCourier(Courier* courier)
+    bool Order::AssignCourier(const std::shared_ptr<Courier>& courier)
     {
-        if (courier == nullptr)
+        if (!courier)
         {
             std::cout << "[Отказ Order] Передан пустой указатель на курьера.\n";
             return false;
@@ -45,15 +45,23 @@ namespace courier
 
         m_courier = courier;
         m_status = Status::eAssigned;
-        std::cout << "[Order] Заказ №" << m_orderId << " успешно назначен курьеру " << m_courier->GetName() << ".\n";
+        std::cout << "[Order] Заказ №" << m_orderId << " успешно назначен курьеру " << courier->GetName() << ".\n";
         return true;
     }
 
     bool Order::StartDelivery()
     {
-        if (m_status != Status::eAssigned || m_courier == nullptr)
+        if (m_status != Status::eAssigned)
         {
             std::cout << "[Отказ Order] Нельзя начать доставку заказа №" << m_orderId << ": не назначен курьер.\n";
+            return false;
+        }
+
+        const auto courier = m_courier.lock();
+        if (!courier)
+        {
+            std::cout << "[Отказ Order] Нельзя начать доставку заказа №" << m_orderId
+                << ": курьер больше не существует.\n";
             return false;
         }
 
@@ -78,9 +86,13 @@ namespace courier
         }
 
         m_status = Status::eDelivered;
-        if (m_courier != nullptr)
+        if (const auto courier = m_courier.lock())
         {
-            m_courier->RemoveLoad(m_cargo.GetWeight());
+            courier->RemoveLoad(m_cargo.GetWeight());
+        }
+        else
+        {
+            std::cout << "[Order] Курьер уже уничтожен: загрузка не снята.\n";
         }
 
         std::cout << "[Order] Заказ №" << m_orderId << " успешно ДОСТАВЛЕН по адресу: " << m_deliveryAddress << "\n";
@@ -94,9 +106,19 @@ namespace courier
 
     void Order::PrintOrderDetails() const
     {
+        std::string courierName{ "Не назначен" };
+        if (const auto courier = m_courier.lock())
+        {
+            courierName = courier->GetName();
+        }
+        else if (m_status != Status::eAccepted)
+        {
+            courierName = "Недоступен (объект уничтожен)";
+        }
+
         std::cout << "=== Заказ №" << m_orderId << " [" << GetStatusStr() << "] ===\n"
             << "  Адрес: " << m_deliveryAddress << "\n"
-            << "  Курьер: " << (m_courier != nullptr ? m_courier->GetName() : "Не назначен") << "\n";
+            << "  Курьер: " << courierName << "\n";
         m_cargo.PrintInfo();
     }
 
